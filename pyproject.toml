@@ -13,7 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.100"]
-bench = ["presidio-analyzer>=2.2"]
+bench = ["presidio-analyzer>=2.2", "spacy>=3.7"]  # plus: python -m spacy download en_core_web_sm
 dev = ["pytest>=8", "pytest-cov", "hypothesis>=6", "ruff", "mypy", "httpx", "fastapi>=0.100", "build"]
 
 [tool.hatch.build.targets.wheel]
@@ -28,6 +28,9 @@ src = ["src", "tests", "bench"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"bench/*" = ["E501"]
 
 [tool.mypy]
 strict = true
