@@ -1,6 +1,7 @@
-from pii_shield.findings import Finding
+from pii_shield.findings import Finding, RestoreStats
 from pii_shield.mapping import Mapping
-from pii_shield.shield import BatchResult, RedactResult, RestoreStats, Shield, ShieldConfig
+from pii_shield.shield import BatchResult, RedactResult, Shield, ShieldConfig
+from pii_shield.stream import StreamRestorer
 
 __version__ = "0.1.0"
 __all__ = [
@@ -11,4 +12,5 @@ __all__ = [
     "RestoreStats",
     "Shield",
     "ShieldConfig",
+    "StreamRestorer",
 ]

@@ -21,3 +21,11 @@ class Finding:
     token: str
     confidence: float
     source_index: int = 0
+
+
+@dataclass(frozen=True)
+class RestoreStats:
+    restored: int = 0
+    unknown: int = 0  # token-shaped text that is not in the mapping
+    altered: int = 0  # mapping token returned without its delimiters, e.g. `PAN_1`
+    dropped: int = 0  # mapping token absent from the text (informational: not an error)

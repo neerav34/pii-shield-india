@@ -16,9 +16,16 @@ is skipped so restore never rewrites text the user wrote. Numbering stays determ
 `+91 98765 43210` and `9876543210` get different tokens. Sharing a token would make
 `restore(redact(x).text) == x` false for the second form.
 
-## D4. Streaming hold-back uses the mapping's real tokens (spec 8, milestone 2)
-Hold the longest buffer suffix that is a proper prefix of a token actually in the mapping.
-Works for any token format and gives the smallest possible latency.
+## D4. Streaming hold-back follows the token format's shape (spec 8, milestone 2)
+Hold the longest suffix (within a window of about twice the longest token) that could still grow
+into a token of the configured format, derived from `token_format`, so it works for any format.
+Known-token prefixes alone are not enough: the model may invent `[PAN_99]`, which must still be held
+whole so it is counted as `unknown`, and a delimiter-less `PAN_1` can grow into `PAN_12`.
+A cut never splits a token-shaped match, and one emitted character is kept for lookbehind.
+Limit: output text always equals `restore(full)`. The `unknown` count is exact for delimited formats
+(`[PAN_1]`). With delimiter-less formats (`PAN_1`) a word longer than the window can be miscounted
+as unknown, because its end is not seen before it is emitted. Measured: 1 in 60,000 adversarial
+random strings, always count-only, never text.
 
 ## D5. Phone vs Aadhaar (spec 5.7)
 A phone match with a `+91` prefix, or a `91`/`0` prefix plus a context word, is "strong" and wins
@@ -43,6 +50,8 @@ the smallest is pinned and recorded.
 ## D10. Unrestored-token stats (spec 7.2)
 `altered`: bare form (`PAN_1`) appears in the response without its delimiters.
 `unknown`: token-shaped text that is not in the mapping.
+`altered` is only detected when the bare form is a plain word (letters, digits, underscore), the
+same rule in streaming and non-streaming restore; other formats count such tokens as dropped.
 `dropped`: mapping tokens absent from the response. Informational only, because a model is free to
 not mention a value, so it never triggers the callback.
 

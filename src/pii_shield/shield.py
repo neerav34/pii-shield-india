@@ -13,21 +13,14 @@ from pii_shield.detectors.ifsc import IfscDetector
 from pii_shield.detectors.pan import PanDetector
 from pii_shield.detectors.phone import PhoneDetector
 from pii_shield.detectors.upi import DEFAULT_UPI_HANDLES, UpiDetector
-from pii_shield.findings import Finding
+from pii_shield.findings import Finding, RestoreStats
 from pii_shield.mapping import DEFAULT_TOKEN_FORMAT, Mapping, validate_token_format
 from pii_shield.resolve import PRIORITY, resolve
+from pii_shield.stream import StreamRestorer
 
 log = logging.getLogger("pii_shield")  # logs counts and spans only, never values
 ALL_TYPES = frozenset(PRIORITY)
 _BARE_WORD = re.compile(r"[A-Za-z0-9_]+")
-
-
-@dataclass(frozen=True)
-class RestoreStats:
-    restored: int = 0
-    unknown: int = 0  # token-shaped text that is not in the mapping
-    altered: int = 0  # mapping token returned without its delimiters, e.g. `PAN_1`
-    dropped: int = 0  # mapping token absent from the text (informational: not an error)
 
 
 @dataclass(frozen=True)
@@ -144,17 +137,17 @@ class Shield:
             words = set(_BARE_WORD.findall(text))
             for tok in missing:
                 bare = re.sub(r"^\W+|\W+$", "", tok)
-                if (bare in words) if _BARE_WORD.fullmatch(bare) else (bare in text):
+                if _BARE_WORD.fullmatch(bare) and bare in words:
                     altered += 1
                 else:
                     dropped += 1
         stats = RestoreStats(restored, unknown, altered, dropped)
-        return out, self._finish_restore(stats, t0)
+        return out, self._finish_restore(stats, time.perf_counter() - t0)
 
-    def _finish_restore(self, stats: RestoreStats, t0: float) -> RestoreStats:
+    def _finish_restore(self, stats: RestoreStats, seconds: float) -> RestoreStats:
         c = self.counters
         c.restore_calls += 1
-        c.restore_seconds += time.perf_counter() - t0
+        c.restore_seconds += seconds
         c.unrestored_altered += stats.altered
         c.unrestored_unknown += stats.unknown
         cb = self.config.unrestored_callback
@@ -165,3 +158,6 @@ class Shield:
         ):
             cb(stats)
         return stats
+
+    def stream_restorer(self, mapping: Mapping) -> StreamRestorer:
+        return StreamRestorer(mapping, self)
