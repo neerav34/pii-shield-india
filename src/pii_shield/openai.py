@@ -96,8 +96,7 @@ class SSERestorer:
     def feed_line(self, line: str) -> list[str]:
         body = line.rstrip("\r\n")
         nl = line[len(body) :]
-        if nl:
-            self._nl = nl
+        self._nl = nl  # follow the stream's own line ending (none if lines are pre-stripped)
         if not body.startswith("data:"):
             return [line]
         payload = body[5:].lstrip(" ")
