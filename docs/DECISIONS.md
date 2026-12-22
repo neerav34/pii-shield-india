@@ -70,3 +70,10 @@ not mention a value, so it never triggers the callback.
   A non-JSON request body is forwarded unchanged. Bodies over `max_body_bytes` (8 MiB) get a 413.
   Responses with a non-identity `Content-Encoding` are passed through unrestored.
 - The middleware module imports no web framework; the `fastapi` extra is only for the demo and tests.
+
+## D11. Non-ASCII digits (added after milestone 4)
+Detection runs on a same-length copy in which every non-ASCII decimal digit (Devanagari, Arabic-Indic,
+fullwidth, ...) is replaced by its ASCII value. One character in, one out, so spans found on the copy
+are valid offsets in the original; the mapping stores the original text, so restore returns exactly
+what the user typed. Non-decimal digits such as `²` or `①` are left alone. Words and letters are not
+transliterated. ASCII-only text takes a fast path (`str.isascii`).

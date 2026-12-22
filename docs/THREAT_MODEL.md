@@ -16,8 +16,7 @@ your process and are put back into the response, including a streaming one.
 - **Identifiers it does not recognise.** Detection is rule-based. Known misses, by design:
   lowercase PANs (unless `case_insensitive_pan=True`), bare 10-digit mobile numbers with no context
   word nearby (context window: 30 characters), UPI handles that are not in the allowlist, numbers
-  written in words, numbers typed in non-ASCII digits (Devanagari, Arabic-Indic), and anything
-  split by unusual separators. See the measured misses in `bench/results/RESULTS.md`.
+  written in words, and anything split by unusual separators. See the measured misses in `bench/results/RESULTS.md`.
 - **False positives.** IFSC has no checksum, and a phone number with a `91` or `0` prefix needs no
   context, so some ordinary strings are redacted. Redaction is lossy for the model in those cases.
 - **Prompt injection.** Nothing here stops a model being told to misbehave.

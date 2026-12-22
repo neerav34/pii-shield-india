@@ -81,6 +81,9 @@ notes: [examples/gateway_integration.md](examples/gateway_integration.md).
 | IFSC | `AAAA0XXXXXX`, uppercase only, no checksum exists |
 | Email | pragmatic `local@domain.tld`, not RFC-complete |
 
+Digits written in other scripts (Devanagari, Arabic-Indic, fullwidth) are recognised too, and
+restored exactly as typed.
+
 Overlaps: a match inside a longer one is dropped (a PAN-shaped local part never splits an email);
 otherwise a strongly evidenced match wins, then Aadhaar > PAN > UPI > IFSC > Email > Phone, then
 the longer span. Details and the reasons are in [docs/DECISIONS.md](docs/DECISIONS.md).
