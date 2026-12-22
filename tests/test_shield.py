@@ -108,3 +108,8 @@ def test_phone_with_prefix_and_context_beats_aadhaar():
     n = make_aadhaar("91987654321")  # 12 digits starting 91, valid Verhoeff
     assert Shield().redact(f"mobile {n}").text == "mobile [PHONE_1]"
     assert Shield().redact(f"ref {n}").text == "ref [AADHAAR_1]"
+
+
+def test_invalid_on_unrestored_token_rejected():
+    with pytest.raises(ValueError):
+        ShieldConfig(on_unrestored_token="explode")  # type: ignore[arg-type]

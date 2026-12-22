@@ -52,3 +52,5 @@ not mention a value, so it never triggers the callback.
   adjacent to another 4-digit group (avoids slicing 16-digit card numbers).
 - `Match` stores spans only, never the matched text, so it cannot leak through repr or logs.
 - Counters are plain in-process integers, not thread-safe; documented.
+- Known limit: the spec's phone context word `number` also matches "order number 9876543210",
+  so that bare number is redacted. Kept as specified; measured in the benchmark (milestone 3).
