@@ -6,6 +6,7 @@ SSE is restored line by line as it arrives, never buffered whole (docs/DECISIONS
 
 import json
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
+from fnmatch import fnmatchcase
 from typing import Any
 
 from pii_shield.mapping import Mapping
@@ -38,12 +39,13 @@ class PIIShieldMiddleware:
     ) -> None:
         self.app = app
         self.shield = shield or Shield()
-        self.paths = frozenset(paths)
+        # Exact paths, or `*` patterns such as /openai/deployments/*/chat/completions
+        self.paths = tuple(paths)
         self.max_body_bytes = max_body_bytes
         self.add_header = add_header
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in self.paths:
+        if scope["type"] != "http" or scope["method"] != "POST" or not self._matches(scope["path"]):
             await self.app(scope, receive, send)
             return
         try:
@@ -76,6 +78,9 @@ class PIIShieldMiddleware:
             await self.app(scope, replay, _ResponseRestorer(send, mapping, self).send)
         finally:
             mapping.clear()
+
+    def _matches(self, path: str) -> bool:
+        return any(path == p or fnmatchcase(path, p) for p in self.paths)
 
     async def _read_body(self, receive: Receive) -> bytes | None:
         chunks: list[bytes] = []

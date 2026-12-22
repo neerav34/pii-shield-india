@@ -231,3 +231,29 @@ def test_sse_line_with_invalid_utf8_is_forwarded_byte_identical():
     got = asyncio.run(run())
     assert got.startswith(bad)  # untouched, no U+FFFD substitution
     assert PAN.encode() in got and b"ok [PAN_1]" not in got  # the valid line is still restored
+
+
+def test_paths_accept_glob_patterns_and_still_match_exactly():
+    shield = CapturingShield()
+    app = FastAPI()
+    seen = {}
+
+    @app.post("/openai/deployments/{name}/chat/completions")
+    async def azure(name: str, request: Request):
+        seen["raw"] = await request.body()
+        return JSONResponse({"choices": [{"index": 0, "message": {"content": "ok [PAN_1]"}}]})
+
+    @app.post("/not/covered")
+    async def other(request: Request):
+        seen["other"] = await request.body()
+        return JSONResponse({"choices": [{"index": 0, "message": {"content": "ok [PAN_1]"}}]})
+
+    app.add_middleware(
+        PIIShieldMiddleware, shield=shield, paths=["/openai/deployments/*/chat/completions"]
+    )
+    c = TestClient(app)
+    r = c.post("/openai/deployments/gpt-x/chat/completions", json=req())
+    assert PAN.encode() not in seen["raw"]
+    assert r.json()["choices"][0]["message"]["content"] == f"ok {PAN}"
+    r2 = c.post("/not/covered", json=req())
+    assert PAN.encode() in seen["other"] and "[PAN_1]" in r2.text  # untouched path
