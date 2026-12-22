@@ -181,12 +181,17 @@ class _ResponseRestorer:
         self._pending += body
         lines = self._pending.split(b"\n")
         self._pending = lines.pop()  # trailing partial line, if any
-        out: list[str] = []
+        out: list[bytes] = []
         for line in [*(x + b"\n" for x in lines), *([self._pending] if not more else [])]:
-            out += self._sse.feed_line(line.decode("utf-8", errors="replace"))
+            try:
+                text = line.decode("utf-8")
+            except UnicodeDecodeError:
+                out.append(line)  # not valid UTF-8: forward the exact bytes, never alter them
+                continue
+            out += (x.encode("utf-8") for x in self._sse.feed_line(text))
         if not more:
             self._pending = b""
-            out += self._sse.finish()
-        data = "".join(out).encode("utf-8")
+            out += (x.encode("utf-8") for x in self._sse.finish())
+        data = b"".join(out)
         if data or not more:
             await self._send({"type": "http.response.body", "body": data, "more_body": more})

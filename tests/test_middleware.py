@@ -196,3 +196,38 @@ def test_sse_is_not_buffered_and_mapping_cleared():
                 text += c["delta"].get("content", "")
     assert text == f"hi {PAN} end"
     assert len(shield.mappings[0]) == 0
+
+
+def test_sse_line_with_invalid_utf8_is_forwarded_byte_identical():
+    bad = b'data: {"choices":[{"index":0,"delta":{"content":"\xff\xfe [PAN_1]"}}]}\n\n'
+    good = sse("ok [PAN_1]")
+
+    async def run():
+        out = []
+
+        async def app(scope, receive, send):
+            await receive()
+            headers = [(b"content-type", b"text/event-stream")]
+            await send({"type": "http.response.start", "status": 200, "headers": headers})
+            await send({"type": "http.response.body", "body": bad + good, "more_body": False})
+
+        async def send(msg):
+            out.append(msg)
+
+        body = json.dumps(req(True)).encode()
+        sent = False
+
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": []}
+        await PIIShieldMiddleware(app, shield=Shield())(scope, receive, send)
+        return b"".join(m.get("body", b"") for m in out if m["type"] == "http.response.body")
+
+    got = asyncio.run(run())
+    assert got.startswith(bad)  # untouched, no U+FFFD substitution
+    assert PAN.encode() in got and b"ok [PAN_1]" not in got  # the valid line is still restored
