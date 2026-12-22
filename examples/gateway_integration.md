@@ -22,6 +22,9 @@ request first. Add the shield **after** your logging, tracing, caching and auth 
 want those to see only redacted bodies. Anything outside the shield (a reverse proxy, an access log
 that records bodies, an APM agent) still sees raw prompts.
 
+`paths` takes exact paths or `*` patterns, e.g. `/openai/deployments/*/chat/completions`. They are
+compared with the full request path, so if the gateway is mounted under a prefix, include it.
+
 What it does for the matching POST paths:
 
 - redacts `messages[].content` (string or `{"type": "text"}` parts) with one shared mapping;

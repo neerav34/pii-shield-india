@@ -62,6 +62,9 @@ from pii_shield.middleware import PIIShieldMiddleware
 app.add_middleware(PIIShieldMiddleware, shield=Shield(), paths=["/v1/chat/completions"])
 ```
 
+`paths` takes exact paths or `*` patterns (for example `/openai/deployments/*/chat/completions`),
+compared against the full request path.
+
 It redacts the JSON request body of matching POST paths, restores JSON responses, and restores SSE
 responses line by line without buffering the stream. It adds `x-pii-shield-redactions: <n>`
 (distinct values redacted, never the values) unless `add_header=False`.
