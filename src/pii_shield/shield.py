@@ -1,6 +1,7 @@
 import logging
 import re
 import time
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -21,6 +22,21 @@ from pii_shield.stream import StreamRestorer
 log = logging.getLogger("pii_shield")  # logs counts and spans only, never values
 ALL_TYPES = frozenset(PRIORITY)
 _BARE_WORD = re.compile(r"[A-Za-z0-9_]+")
+
+
+def _ascii_digits(text: str) -> str:
+    """Same-length copy with Devanagari, Arabic-Indic, fullwidth... digits mapped to 0-9.
+
+    One character in, one out, so offsets found on the copy are valid in the original text.
+    """
+    if text.isascii():
+        return text
+    table = {
+        ord(c): ord(str(unicodedata.decimal(c)))
+        for c in set(text)
+        if not c.isascii() and c.isdecimal()
+    }
+    return text.translate(table) if table else text
 
 
 @dataclass(frozen=True)
@@ -96,7 +112,8 @@ class Shield:
         out_texts: list[str] = []
         findings: list[Finding] = []
         for idx, text in enumerate(texts):
-            matches = resolve([m for d in self._detectors for m in d.find(text)])
+            scan = _ascii_digits(text)  # detect on ASCII digits, redact from the original
+            matches = resolve([m for d in self._detectors for m in d.find(scan)])
             parts: list[str] = []
             pos = 0
             for m in matches:
