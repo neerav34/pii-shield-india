@@ -60,6 +60,10 @@ It redacts the JSON request body of matching POST paths, restores JSON responses
 responses line by line without buffering the stream. It adds `x-pii-shield-redactions: <n>`
 (distinct values redacted, never the values) unless `add_header=False`.
 
+Try it: `python examples/fastapi_demo.py` prints what the upstream receives and what the client
+gets back (needs `pip install -e ".[fastapi]"`). Gateway wiring, middleware order and caching
+notes: [examples/gateway_integration.md](examples/gateway_integration.md).
+
 ## Supported identifiers and exact rules
 
 | type | rule |
