@@ -1,0 +1,167 @@
+import logging
+import re
+import time
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pii_shield.detectors.aadhaar import AadhaarDetector
+from pii_shield.detectors.base import Detector
+from pii_shield.detectors.email import EmailDetector
+from pii_shield.detectors.ifsc import IfscDetector
+from pii_shield.detectors.pan import PanDetector
+from pii_shield.detectors.phone import PhoneDetector
+from pii_shield.detectors.upi import DEFAULT_UPI_HANDLES, UpiDetector
+from pii_shield.findings import Finding
+from pii_shield.mapping import DEFAULT_TOKEN_FORMAT, Mapping, validate_token_format
+from pii_shield.resolve import PRIORITY, resolve
+
+log = logging.getLogger("pii_shield")  # logs counts and spans only, never values
+ALL_TYPES = frozenset(PRIORITY)
+_BARE_WORD = re.compile(r"[A-Za-z0-9_]+")
+
+
+@dataclass(frozen=True)
+class RestoreStats:
+    restored: int = 0
+    unknown: int = 0  # token-shaped text that is not in the mapping
+    altered: int = 0  # mapping token returned without its delimiters, e.g. `PAN_1`
+    dropped: int = 0  # mapping token absent from the text (informational: not an error)
+
+
+@dataclass(frozen=True)
+class ShieldConfig:
+    enabled_types: frozenset[str] = ALL_TYPES
+    token_format: str = DEFAULT_TOKEN_FORMAT
+    mobile_requires_context: bool = True
+    case_insensitive_pan: bool = False
+    upi_handles: frozenset[str] = DEFAULT_UPI_HANDLES
+    on_unrestored_token: Literal["leave", "callback"] = "leave"
+    unrestored_callback: Callable[[RestoreStats], None] | None = None
+
+    def __post_init__(self) -> None:
+        validate_token_format(self.token_format)
+        unknown = self.enabled_types - ALL_TYPES
+        if unknown:
+            raise ValueError(f"unknown types in enabled_types: {sorted(unknown)}")
+        if self.on_unrestored_token not in ("leave", "callback"):
+            raise ValueError("on_unrestored_token must be 'leave' or 'callback'")
+        if self.on_unrestored_token == "callback" and self.unrestored_callback is None:
+            raise ValueError("on_unrestored_token='callback' needs unrestored_callback")
+
+
+@dataclass(frozen=True)
+class RedactResult:
+    text: str
+    mapping: Mapping
+    findings: list[Finding]
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    texts: list[str]
+    mapping: Mapping
+    findings: list[Finding]
+
+
+@dataclass
+class Counters:
+    """Plain in-process counters (not thread-safe). Never holds values."""
+
+    redactions: Counter[str] = field(default_factory=Counter)
+    unrestored_altered: int = 0
+    unrestored_unknown: int = 0
+    restore_calls: int = 0
+    restore_seconds: float = 0.0
+
+
+class Shield:
+    def __init__(self, config: ShieldConfig | None = None) -> None:
+        self.config = config or ShieldConfig()
+        c = self.config
+        every: list[Detector] = [
+            AadhaarDetector(),
+            PanDetector(c.case_insensitive_pan),
+            UpiDetector(c.upi_handles),
+            IfscDetector(),
+            EmailDetector(),
+            PhoneDetector(c.mobile_requires_context),
+        ]
+        self._detectors = [d for d in every if d.type in c.enabled_types]
+        self.counters = Counters()
+
+    def redact(self, text: str) -> RedactResult:
+        b = self.redact_many([text])
+        return RedactResult(b.texts[0], b.mapping, b.findings)
+
+    def redact_many(self, texts: Sequence[str]) -> BatchResult:
+        """One shared mapping; numbering follows order of first appearance across all texts."""
+        mapping = Mapping(self.config.token_format)
+        # Tokens the user already wrote literally must never be re-used (DECISIONS D2).
+        reserved = {m.group(0) for t in texts for m in mapping.token_regex.finditer(t)}
+        out_texts: list[str] = []
+        findings: list[Finding] = []
+        for idx, text in enumerate(texts):
+            matches = resolve([m for d in self._detectors for m in d.find(text)])
+            parts: list[str] = []
+            pos = 0
+            for m in matches:
+                tok = mapping.token_for(m.type, text[m.start : m.end], reserved)
+                parts += (text[pos : m.start], tok)
+                pos = m.end
+                findings.append(Finding(m.type, m.start, m.end, tok, m.confidence, idx))
+            parts.append(text[pos:])
+            out_texts.append("".join(parts))
+        counts = Counter(f.type for f in findings)
+        self.counters.redactions.update(counts)
+        log.debug("redacted %d spans in %d texts: %s", len(findings), len(texts), dict(counts))
+        return BatchResult(out_texts, mapping, findings)
+
+    def restore(self, text: str, mapping: Mapping) -> str:
+        return self.restore_with_stats(text, mapping)[0]
+
+    def restore_with_stats(self, text: str, mapping: Mapping) -> tuple[str, RestoreStats]:
+        t0 = time.perf_counter()
+        seen: set[str] = set()
+        restored = unknown = 0
+
+        def sub(m: re.Match[str]) -> str:
+            nonlocal restored, unknown
+            tok = m.group(0)
+            val = mapping.lookup(tok)
+            if val is None:
+                unknown += 1
+                return tok
+            seen.add(tok)
+            restored += 1
+            return val
+
+        out = mapping.token_regex.sub(sub, text)  # single pass: restored values are not rescanned
+        altered = dropped = 0
+        missing = [t for t in mapping.tokens() if t not in seen]
+        if missing:
+            words = set(_BARE_WORD.findall(text))
+            for tok in missing:
+                bare = re.sub(r"^\W+|\W+$", "", tok)
+                if (bare in words) if _BARE_WORD.fullmatch(bare) else (bare in text):
+                    altered += 1
+                else:
+                    dropped += 1
+        stats = RestoreStats(restored, unknown, altered, dropped)
+        return out, self._finish_restore(stats, t0)
+
+    def _finish_restore(self, stats: RestoreStats, t0: float) -> RestoreStats:
+        c = self.counters
+        c.restore_calls += 1
+        c.restore_seconds += time.perf_counter() - t0
+        c.unrestored_altered += stats.altered
+        c.unrestored_unknown += stats.unknown
+        cb = self.config.unrestored_callback
+        if (
+            self.config.on_unrestored_token == "callback"
+            and cb
+            and (stats.altered or stats.unknown)
+        ):
+            cb(stats)
+        return stats
