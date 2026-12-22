@@ -40,3 +40,7 @@ def test_context_boost():
 def test_wrong_shapes_rejected():
     assert found(D, "ABCPE12345") == []
     assert found(D, "ABCPE123F4F") == []
+
+
+def test_confidence_is_a_clean_number():
+    assert D.find(f"PAN: {PAN}")[0].confidence == 0.95

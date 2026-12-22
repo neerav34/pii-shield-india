@@ -21,5 +21,7 @@ class PanDetector:
         out = []
         for m in self._re.finditer(text):
             ctx = has_context(text, m.start(), m.end(), _CTX, 40)
-            out.append(Match(self.type, m.start(), m.end(), self._base + (0.15 if ctx else 0.0)))
+            out.append(
+                Match(self.type, m.start(), m.end(), round(self._base + (0.15 if ctx else 0.0), 2))
+            )
         return out
