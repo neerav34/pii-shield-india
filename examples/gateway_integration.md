@@ -35,30 +35,44 @@ What it does for the matching POST paths:
 Use this when the gateway already makes the upstream call itself and you want full control.
 
 ```python
+import httpx
+from fastapi import Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pii_shield import Shield
 from pii_shield.openai import redact_chat_request, restore_chat_response, restore_sse_stream
 
 shield = Shield()
+client = httpx.AsyncClient(base_url=UPSTREAM_URL)
+
 
 @app.post("/v1/chat/completions")
 async def chat(request: Request):
     body = await request.json()
     body2, mapping = redact_chat_request(body, shield)
-    try:
-        if body.get("stream"):
-            upstream = await client.send(build_request(body2), stream=True)   # httpx
-            return StreamingResponse(
-                restore_sse_stream(upstream.aiter_lines(), mapping, shield),
-                media_type="text/event-stream",
-            )
-        resp = (await client.post(url, json=body2)).json()
-        return restore_chat_response(resp, mapping, shield)
-    finally:
-        pass  # for the streaming branch, call mapping.clear() once the stream has ended
+    if not body.get("stream"):
+        try:
+            resp = (await client.post("/v1/chat/completions", json=body2)).json()
+            return JSONResponse(restore_chat_response(resp, mapping, shield))
+        finally:
+            mapping.clear()
+
+    upstream = await client.send(
+        client.build_request("POST", "/v1/chat/completions", json=body2), stream=True
+    )
+
+    async def lines():
+        try:
+            async for line in restore_sse_stream(upstream.aiter_lines(), mapping, shield):
+                yield line + "\n"  # aiter_lines() strips newlines; blank lines separate events
+        finally:
+            mapping.clear()
+            await upstream.aclose()
+
+    return StreamingResponse(lines(), media_type="text/event-stream")
 ```
 
-`restore_sse_stream` accepts `str` or `bytes` lines and yields the same type. `aiter_lines()` strips
-newlines; the restorer follows whichever line ending the stream uses.
+`restore_sse_stream` accepts `str` or `bytes` lines and yields the same type. If the lines still carry
+their `\n` (for example `aiter_bytes()` split on newlines), yield them as they are.
 
 ## Conversation history
 
@@ -76,7 +90,7 @@ request is restored with its own mapping.
 `shield.counters` holds plain numbers only (never values):
 
 ```python
-shield.counters.redactions          # Counter by type, e.g. {"PAN": 12, "PHONE": 7}
+shield.counters.redactions  # Counter by type, e.g. {"PAN": 12, "PHONE": 7}
 shield.counters.unrestored_altered  # model returned a token without its delimiters
 shield.counters.unrestored_unknown  # model invented a token-shaped string
 shield.counters.restore_calls, shield.counters.restore_seconds
