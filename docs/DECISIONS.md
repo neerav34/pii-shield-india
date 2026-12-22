@@ -63,3 +63,10 @@ not mention a value, so it never triggers the callback.
 - Counters are plain in-process integers, not thread-safe; documented.
 - Known limit: the spec's phone context word `number` also matches "order number 9876543210",
   so that bare number is redacted. Kept as specified; measured in the benchmark (milestone 3).
+- SSE: one StreamRestorer per (choice index, delta field), so `refusal` and `content` streams stay
+  independent. If the finishing chunk already carries text, held text is appended to it (order
+  preserved); otherwise a synthetic chunk with the original id/model/index precedes it.
+- Middleware: `x-pii-shield-redactions` counts distinct values redacted (mapping size), never values.
+  A non-JSON request body is forwarded unchanged. Bodies over `max_body_bytes` (8 MiB) get a 413.
+  Responses with a non-identity `Content-Encoding` are passed through unrestored.
+- The middleware module imports no web framework; the `fastapi` extra is only for the demo and tests.
