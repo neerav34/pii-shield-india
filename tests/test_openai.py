@@ -68,3 +68,17 @@ def test_response_restore_content_and_refusal():
     assert out["choices"][0]["message"]["content"] == f"Your {PAN} is ok"
     assert out["choices"][1]["message"]["refusal"] == f"no {PAN}"
     assert resp["choices"][0]["message"]["content"] == "Your [PAN_1] is ok"
+
+
+def test_response_restores_reasoning_fields():
+    s = Shield()
+    _, mapping = redact_chat_request({"messages": [{"role": "user", "content": PAN}]}, s)
+    msg = {
+        "role": "assistant",
+        "content": "ok",
+        "reasoning": "user gave [PAN_1]",
+        "reasoning_content": "[PAN_1]!",
+    }
+    out = restore_chat_response({"choices": [{"index": 0, "message": msg}]}, mapping, s)
+    got = out["choices"][0]["message"]
+    assert got["reasoning"] == f"user gave {PAN}" and got["reasoning_content"] == f"{PAN}!"

@@ -63,7 +63,7 @@ not mention a value, so it never triggers the callback.
 - Counters are plain in-process integers, not thread-safe; documented.
 - Known limit: the spec's phone context word `number` also matches "order number 9876543210",
   so that bare number is redacted. Kept as specified; measured in the benchmark (milestone 3).
-- SSE: one StreamRestorer per (choice index, delta field), so `refusal` and `content` streams stay
+- SSE: one StreamRestorer per (choice index, delta field), so `refusal`, `reasoning` and `content` streams stay
   independent. If the finishing chunk already carries text, held text is appended to it (order
   preserved); otherwise a synthetic chunk with the original id/model/index precedes it.
 - Middleware: `x-pii-shield-redactions` counts distinct values redacted (mapping size), never values.

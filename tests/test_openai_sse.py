@@ -129,3 +129,19 @@ def test_refusal_is_restored_and_other_fields_kept():
     out = SSERestorer(m, s).feed_line("data: " + json.dumps(e))
     d = json.loads(out[-1][6:])["choices"][0]["delta"]
     assert d == {"refusal": f"no {PAN}", "x": 1}
+
+
+def test_stream_restores_reasoning_delta_split_across_events():
+    s, m = mapping_and_shield()
+    pieces = ["see [PA", "N_1] now"]
+    lines = [ev({"index": 0, "delta": {"reasoning": p}, "finish_reason": None}) for p in pieces] + [
+        ev(ch(0, finish="stop")),
+        "data: [DONE]",
+    ]
+    out = run(lines, s, m)
+    text = "".join(
+        json.loads(x[5:])["choices"][0]["delta"].get("reasoning", "")
+        for x in out
+        if x.startswith("data: {")
+    )
+    assert text == f"see {PAN} now"

@@ -9,7 +9,8 @@ from pii_shield.mapping import Mapping
 from pii_shield.shield import Shield
 from pii_shield.stream import StreamRestorer
 
-_FIELDS = ("content", "refusal")  # only these delta fields are rewritten; everything else is kept
+# only these message/delta fields are rewritten; everything else is kept
+_FIELDS = ("content", "refusal", "reasoning", "reasoning_content")
 
 
 def redact_chat_request(body: dict[str, Any], shield: Shield) -> tuple[dict[str, Any], Mapping]:
