@@ -49,7 +49,8 @@ OpenAI-compatible helpers:
 from pii_shield.openai import redact_chat_request, restore_chat_response, restore_sse_stream
 
 body2, mapping = redact_chat_request(body, shield)  # messages[].content, str or text parts
-resp2 = restore_chat_response(resp, mapping, shield)  # choices[].message.content / refusal / reasoning
+# restores choices[].message: content, refusal, reasoning
+resp2 = restore_chat_response(resp, mapping, shield)
 async for line in restore_sse_stream(upstream_lines, mapping, shield):
     ...
 ```
