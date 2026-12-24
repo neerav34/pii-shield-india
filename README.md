@@ -23,6 +23,8 @@ pip install "git+https://github.com/neerav34/pii-shield-india.git"
 
 or from a clone with `pip install -e .` (extras: `[fastapi]`, `[bench]`, `[dev]`).
 
+**Try it without installing:** the [in-browser demo](https://neerav34.github.io/pii-shield-india/demo/) runs entirely on your machine. Use fake data only.
+
 ## Quickstart (synthetic values only)
 
 ```python
