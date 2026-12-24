@@ -26,7 +26,7 @@ label{font-weight:600;display:block;margin:1rem 0 .3rem}
 (async () => {
   const py = await loadPyodide();
   await py.loadPackage("micropip");
-  await py.runPythonAsync(`import micropip\nawait micropip.install("./pii_shield_india-0.1.0-py3-none-any.whl")`);
+  await py.runPythonAsync(`import micropip\nawait micropip.install("./pii_shield_india-0.1.1-py3-none-any.whl")`);
   py.runPython(`
 from pii_shield import Shield
 _s = Shield()
