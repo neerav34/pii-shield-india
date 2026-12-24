@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PII Shield demo</title>
+<style>
+body{font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#0f172a}
+h1{margin-bottom:.2rem}.sub{color:#475569;margin-top:0}
+textarea{width:100%;min-height:110px;font:15px/1.5 ui-monospace,Menlo,monospace;padding:.7rem;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box}
+pre{background:#0f172a;color:#e2e8f0;padding:.9rem;border-radius:8px;white-space:pre-wrap;min-height:2.5rem}
+label{font-weight:600;display:block;margin:1rem 0 .3rem}
+.note{background:#fef9c3;border:1px solid #fde047;padding:.6rem .9rem;border-radius:8px}
+#status{color:#475569}
+</style></head><body>
+<h1>PII Shield demo</h1>
+<p class="sub">Indian PII → tokens → restored. Runs entirely in your browser; nothing is sent anywhere.</p>
+<p class="note"><b>Use fake data only.</b> Example PAN: ABCPE1234F. The Aadhaar check needs a valid Verhoeff checksum, so random numbers are ignored on purpose.</p>
+<p id="status">Loading Python in your browser (about 10 MB the first time)…</p>
+<label for="inp">Text you would send to an LLM</label>
+<textarea id="inp" disabled>My PAN is ABCPE1234F, call me on +91 98765 43210 or mail a.b@example.com. UPI: priya@okhdfcbank</textarea>
+<label>What the model would see</label><pre id="red"></pre>
+<label for="ans">A model answer that uses the tokens (edit me)</label>
+<textarea id="ans" disabled>Thanks. I have noted [PAN_1] and will call [PHONE_1].</textarea>
+<label>Restored answer</label><pre id="res"></pre>
+<p><a href="https://github.com/neerav34/pii-shield-india">Source, benchmark and threat model</a></p>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
+<script>
+(async () => {
+  const py = await loadPyodide();
+  await py.loadPackage("micropip");
+  await py.runPythonAsync(`import micropip\nawait micropip.install("./pii_shield_india-0.1.0-py3-none-any.whl")`);
+  py.runPython(`
+from pii_shield import Shield
+_s = Shield()
+_state = {}
+def redact(t):
+    r = _s.redact(t); _state["m"] = r.mapping; return r.text
+def restore(t):
+    return _s.restore(t, _state["m"]) if "m" in _state else t
+`);
+  const $ = id => document.getElementById(id);
+  const run = () => {
+    $("red").textContent = py.globals.get("redact")($("inp").value);
+    $("res").textContent = py.globals.get("restore")($("ans").value);
+  };
+  $("inp").addEventListener("input", run); $("ans").addEventListener("input", run);
+  $("inp").disabled = $("ans").disabled = false; $("status").textContent = "Ready."; run();
+})().catch(e => { document.getElementById("status").textContent = "Failed to load: " + e; });
+</script></body></html>
