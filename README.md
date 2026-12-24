@@ -14,8 +14,13 @@ this project adds is the round trip around detection:
    and ships OpenAI-compatible request, response and SSE helpers plus a pure-ASGI middleware.
 4. **A reproducible benchmark** against a regex-only baseline and Presidio, with the limits stated.
 
-Status: Python 3.10+, not published to PyPI. Install straight from GitHub (pin a commit in
-production):
+Status: Python 3.10+. Install from PyPI:
+
+```
+pip install pii-shield-india
+```
+
+To track the latest commit instead (pin a commit in production):
 
 ```
 pip install "git+https://github.com/neerav34/pii-shield-india.git"
