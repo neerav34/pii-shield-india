@@ -22,6 +22,12 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/neerav34/pii-shield-india"
+Source = "https://github.com/neerav34/pii-shield-india"
+Issues = "https://github.com/neerav34/pii-shield-india/issues"
+Demo = "https://neerav34.github.io/pii-shield-india/demo/"
+
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.100", "httpx"]
 bench = ["presidio-analyzer>=2.2", "spacy>=3.7"]  # plus: python -m spacy download en_core_web_sm
